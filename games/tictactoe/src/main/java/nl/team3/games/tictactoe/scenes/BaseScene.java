@@ -67,6 +67,7 @@ public abstract class BaseScene implements Scene {
     private SpriteAnimation mouseReleaseAnim;
 
     private BaseScene nextScene;
+    private Runnable exitAction;
     private float transitionTime;
     private final List<Slide> slides = new ArrayList<>();
 
@@ -158,7 +159,7 @@ public abstract class BaseScene implements Scene {
         onUpdate(dt);
         updateIntro(dt);
 
-        if (nextScene != null) {
+        if (isLeaving()) {
             updateTransition(dt);
         }
     }
@@ -279,6 +280,15 @@ public abstract class BaseScene implements Scene {
 
     protected void transitionTo(BaseScene scene, Collection<Sprite> sprites, Button... buttons) {
         nextScene = scene;
+        startTransition(sprites, buttons);
+    }
+
+    protected void exitTo(Runnable action, Collection<Sprite> sprites, Button... buttons) {
+        exitAction = action;
+        startTransition(sprites, buttons);
+    }
+
+    private void startTransition(Collection<Sprite> sprites, Button... buttons) {
         transitionTime = 0f;
         slides.clear();
         introducing = false;
@@ -310,11 +320,11 @@ public abstract class BaseScene implements Scene {
     }
 
     protected boolean isTransitioning() {
-        return nextScene != null || introducing;
+        return isLeaving() || introducing;
     }
 
     protected boolean isLeaving() {
-        return nextScene != null;
+        return nextScene != null || exitAction != null;
     }
 
     private void buildIntro() {
@@ -392,12 +402,16 @@ public abstract class BaseScene implements Scene {
             slide.setter.set(Math.round(slide.start.x - slide.anim.getValue() * slide.travel), slide.start.y);
         }
 
-        if (previousTime < PALETTE_SWITCH_TIME && transitionTime >= PALETTE_SWITCH_TIME) {
+        if (nextScene != null && previousTime < PALETTE_SWITCH_TIME && transitionTime >= PALETTE_SWITCH_TIME) {
             background.setPalette(0, 0, nextScene.getPalette());
         }
 
         if (transitionTime >= TRANSITION_TIME) {
-            context.sceneManager().changeScene(nextScene);
+            if (nextScene != null) {
+                context.sceneManager().changeScene(nextScene);
+            } else {
+                exitAction.run();
+            }
         }
     }
 

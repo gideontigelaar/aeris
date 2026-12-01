@@ -50,7 +50,7 @@ public class MainMenuScene extends MenuScene {
         if (returnToSelector == null) {
             addSmallButton("QUIT GAME", context.window()::requestClose);
         } else {
-            addButton("BACK TO GAMES", returnToSelector);
+            addSmallButton("BACK", this::onBack);
         }
     }
 
@@ -89,6 +89,13 @@ public class MainMenuScene extends MenuScene {
         nameField.setFocused(field == nameField);
         serverField.setFocused(field == serverField);
         showStatus(error);
+    }
+
+    @Override
+    protected void onBack() {
+        if (returnToSelector != null) {
+            exit(returnToSelector);
+        }
     }
 
     @Override

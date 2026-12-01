@@ -67,6 +67,7 @@ public abstract class BaseScene implements Scene {
     private SpriteAnimation mouseReleaseAnim;
 
     private BaseScene nextScene;
+    private Runnable exitAction;
     private float transitionTime;
     private final List<Slide> slides = new ArrayList<>();
 
@@ -113,9 +114,9 @@ public abstract class BaseScene implements Scene {
         gameFont = assets.loadFont("reversi.gameFont", "/games/reversi/fonts/3x5-Microfont-Mono.ttf", 48f);
         smallFont = assets.loadFont("reversi.smallFont", "/games/reversi/fonts/3x5-Microfont-Mono.ttf", 24f);
 
-        buttonTexture = assets.loadTexture("btnTexture", "/games/reversi/textures/button.png");
-        buttonPressedTexture = assets.loadTexture("btnPressedTexture", "/games/reversi/textures/buttonPressed.png");
-        logoTexture = assets.loadTexture("reversiLogo", "/games/reversi/textures/reversiLogo.png");
+        buttonTexture = assets.loadTexture("reversi.btnTexture", "/games/reversi/textures/button.png");
+        buttonPressedTexture = assets.loadTexture("reversi.btnPressedTexture", "/games/reversi/textures/buttonPressed.png");
+        logoTexture = assets.loadTexture("reversi.reversiLogo", "/games/reversi/textures/reversiLogo.png");
 
         mousePointTexture = assets.loadTexture("reversi.mousePoint", "/games/reversi/textures/cursorPoint.png");
         mouseGrabTexture = assets.loadTexture("reversi.mouseGrab", "/games/reversi/textures/cursorGrab.png");
@@ -158,7 +159,7 @@ public abstract class BaseScene implements Scene {
         onUpdate(dt);
         updateIntro(dt);
 
-        if (nextScene != null) {
+        if (isLeaving()) {
             updateTransition(dt);
         }
     }
@@ -277,6 +278,15 @@ public abstract class BaseScene implements Scene {
 
     protected void transitionTo(BaseScene scene, Collection<Sprite> sprites, Button... buttons) {
         nextScene = scene;
+        startTransition(sprites, buttons);
+    }
+
+    protected void exitTo(Runnable action, Collection<Sprite> sprites, Button... buttons) {
+        exitAction = action;
+        startTransition(sprites, buttons);
+    }
+
+    private void startTransition(Collection<Sprite> sprites, Button... buttons) {
         transitionTime = 0f;
         slides.clear();
         introducing = false;
@@ -308,11 +318,11 @@ public abstract class BaseScene implements Scene {
     }
 
     protected boolean isTransitioning() {
-        return nextScene != null || introducing;
+        return isLeaving() || introducing;
     }
 
     protected boolean isLeaving() {
-        return nextScene != null;
+        return nextScene != null || exitAction != null;
     }
 
     private void buildIntro() {
@@ -390,12 +400,16 @@ public abstract class BaseScene implements Scene {
             slide.setter.set(Math.round(slide.start.x - slide.anim.getValue() * slide.travel), slide.start.y);
         }
 
-        if (previousTime < PALETTE_SWITCH_TIME && transitionTime >= PALETTE_SWITCH_TIME) {
+        if (nextScene != null && previousTime < PALETTE_SWITCH_TIME && transitionTime >= PALETTE_SWITCH_TIME) {
             background.setPalette(nextScene.getPalette());
         }
 
         if (transitionTime >= TRANSITION_TIME) {
-            context.sceneManager().changeScene(nextScene);
+            if (nextScene != null) {
+                context.sceneManager().changeScene(nextScene);
+            } else {
+                exitAction.run();
+            }
         }
     }
 

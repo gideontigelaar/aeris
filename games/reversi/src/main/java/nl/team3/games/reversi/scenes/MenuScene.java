@@ -115,6 +115,10 @@ public abstract class MenuScene extends BaseScene {
         }
     }
 
+    protected void exit(Runnable action) {
+        exitTo(action, getHeaderSprites(), getTransitionButtons());
+    }
+
     private List<Sprite> getHeaderSprites() {
         List<Sprite> sprites = new ArrayList<>();
         sprites.add(logo);
