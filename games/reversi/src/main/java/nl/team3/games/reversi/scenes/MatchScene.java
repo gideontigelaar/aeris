@@ -24,7 +24,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class MatchScene extends BaseScene {
     protected static final Vector4f WIN_COLOR = HIGHLIGHT_COLOR;
-    protected static final Vector4f LOSE_COLOR = new Vector4f(1f, 0.25f, 0.25f, 1f);
+    protected static final Vector4f LOSE_COLOR = new Vector4f(0.839f, 0.141f, 0.067f, 1f);
     protected final Runnable returnToSelector;
 
     private static final Vector4f SKY_COLOR = new Vector4f(0.408f, 0.682f, 0.831f, 1f);
