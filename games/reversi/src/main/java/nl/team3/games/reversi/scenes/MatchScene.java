@@ -27,9 +27,9 @@ public class MatchScene extends BaseScene {
     protected static final Vector4f LOSE_COLOR = new Vector4f(1f, 0.25f, 0.25f, 1f);
     protected final Runnable returnToSelector;
 
-    private static final Vector4f X_COLOR = new Vector4f(1f, 0.149f, 0.455f, 1f);
-    private static final Vector4f O_COLOR = new Vector4f(0.063f, 0.824f, 0.459f, 1f);
-    private static final float BOARD_SCALE = 3f;
+    private static final Vector4f SKY_COLOR = new Vector4f(0.408f, 0.682f, 0.831f, 1f);
+    private static final Vector4f BLUE_COLOR = new Vector4f(0.137f, 0.286f, 0.459f, 1f);
+    private static final float BOARD_SCALE = 4f;
     private static final float START_OFFSET_X = 2f * BOARD_SCALE;
     private static final float START_OFFSET_Y = 2f * BOARD_SCALE;
     private static final float STRIDE_X = 13f * BOARD_SCALE;
@@ -37,24 +37,16 @@ public class MatchScene extends BaseScene {
     private static final float CELL_HALF_W = 6f * BOARD_SCALE;
     private static final float CELL_HALF_H = 6.5f * BOARD_SCALE;
 
-    private static final int PIECES_PER_SIDE = 41;
+    private static final float HOLDER_SIZE = 18f * BOARD_SCALE;
     private static final float GRAB_SCALE = BOARD_SCALE + 1f;
     private static final float MOVE_TIME = 0.3f;
     private static final float PLAY_MOVE_TIME = 0.5f;
     private static final float PLAY_MOVE_ARC = 3f * BOARD_SCALE;
-    private static final float GHOST_ALPHA = 0.4f;
-    private static final float STACK_OFFSET_X = 240f;
-    private static final float STACK_BASE_OFFSET_Y = 108f;
-    private static final float STACK_STRIDE = 4f * BOARD_SCALE;
-    private static final float STACK_TEXTURE_HEIGHT = 11f * BOARD_SCALE;
+    private static final float GHOST_ALPHA = 0.35f;
+    private static final float SIDE_BOARD_GAP = 72f;
     private static final float BOB_HEIGHT = BOARD_SCALE;
     private static final float BOB_TIME = 1.2f;
 
-    private static final float WIN_DELAY = 0.4f;
-    private static final float WIN_HOP_TIME = 0.4f;
-    private static final float WIN_HOP_GAP = 0.15f;
-    private static final float WIN_REPEAT_TIME = 1.6f;
-    private static final float WIN_HOP_HEIGHT = 3f * BOARD_SCALE;
     private static final float FADE_ALPHA = 0.35f;
     private static final float FADE_TIME = 0.4f;
     private static final float AI_MOVE_DELAY = 0.5f;
@@ -80,16 +72,13 @@ public class MatchScene extends BaseScene {
     private boolean logoVisible;
     private Sprite ghost;
     private Sprite pixel;
-    private String ScoreLine;
-    private PieceSide xSide;
-    private PieceSide oSide;
+    private PieceSide blackSide;
+    private PieceSide whiteSide;
     private final Sprite[][] boardPieces = new Sprite[Board.SIZE][Board.SIZE];
     private final List<PieceMove> settling = new ArrayList<>();
     private int pressedCell = -1;
     private int ghostCell = -1;
 
-    private int[][] winningLine;
-    private float winTime;
     private Animation fadeAnim;
     private Animation resultAnim;
     private final List<Confetti> confetti = new ArrayList<>();
@@ -99,33 +88,26 @@ public class MatchScene extends BaseScene {
     private float statusY;
     private float statusHeight;
     private float nameY;
+    private float countY;
     private boolean namesBelowBoard;
 
     private class PieceSide {
         private final Board.Mark mark;
         private final float direction;
         private final Texture pieceTexture;
-        private final Texture stackTexture;
-        private final List<Sprite> stack = new ArrayList<>();
         private Sprite active;
         private SpriteAnimation grabAnim;
         private SpriteAnimation returnAnim;
         private boolean pickedUp = false;
         private float bobTime;
+        private float alpha = 1f;
         private float nameX;
+        private float countX;
 
-        private PieceSide(Board.Mark mark, float direction, Texture pieceTexture, Texture stackTexture) {
+        private PieceSide(Board.Mark mark, float direction, Texture pieceTexture) {
             this.mark = mark;
             this.direction = direction;
             this.pieceTexture = pieceTexture;
-            this.stackTexture = stackTexture;
-
-            for (int i = 0; i < PIECES_PER_SIDE; i++) {
-                Sprite s = new Sprite(stackTexture);
-                s.setScale(BOARD_SCALE);
-                s.setOrigin(0.5f, 1f);
-                stack.add(s);
-            }
             spawnNext();
         }
 
@@ -134,16 +116,15 @@ public class MatchScene extends BaseScene {
             returnAnim = null;
             bobTime = 0f;
 
-            if (stack.isEmpty()) {
+            if (isMatchOver() || board.isGameOver()) {
                 active = null;
                 return;
             }
 
-            active = stack.remove(stack.size() - 1);
-            active.setTexture(pieceTexture);
+            active = new Sprite(pieceTexture);
             active.setOrigin(0.5f, 0.5f);
             active.setScale(BOARD_SCALE);
-
+            active.setAlpha(alpha);
             layout();
         }
 
@@ -152,60 +133,50 @@ public class MatchScene extends BaseScene {
             returnAnim = null;
             grabAnim = SpriteAnimation.builder().sprite(active).scale(new Vector2f(active.getScale()), new Vector2f(GRAB_SCALE, GRAB_SCALE)).duration(MOVE_TIME).easing(EasingType.EXPONENTIAL_OUT).build();
             grabAnim.startAnimation();
-            layout();
         }
 
         private void putBack() {
             pickedUp = false;
             bobTime = 0f;
             returnAnim = SpriteAnimation.builder().sprite(active)
-                    .position(new Vector2f(active.getPosition()), new Vector2f(stackX(), levelY(stack.size())))
+                    .position(new Vector2f(active.getPosition()), new Vector2f(sideX(), sideY()))
                     .scale(new Vector2f(active.getScale()), new Vector2f(BOARD_SCALE, BOARD_SCALE))
                     .duration(MOVE_TIME).easing(EasingType.EXPONENTIAL_OUT).build();
             returnAnim.startAnimation();
-            layout();
         }
 
-        private float stackX() {
-            return Math.round(currentWidth / 2f) + direction * STACK_OFFSET_X;
+        private float sideX() {
+            float halfBoard = boardTexture.getWidth() * BOARD_SCALE / 2f;
+            float centerX = Math.round(currentWidth / 2f);
+            float preferred = centerX + direction * (halfBoard + SIDE_BOARD_GAP);
+            float marginCenter = direction < 0 ? boardTopLeft.x / 2f : (boardTopLeft.x + halfBoard * 2f + currentWidth) / 2f;
+            return Math.round(direction < 0 ? Math.max(marginCenter, preferred) : Math.min(marginCenter, preferred));
         }
 
-        private float levelY(int level) {
-            return Math.round(currentHeight / 2f) + STACK_BASE_OFFSET_Y - level * STACK_STRIDE;
+        private float sideY() {
+            return Math.round(currentHeight / 2f);
         }
 
         private float bobOffset() {
             return Math.round(BOB_HEIGHT * (1f - (float) Math.cos(2 * Math.PI * bobTime / BOB_TIME)) / 2f);
         }
 
-        private void snapActiveToStack() {
-            float bob = bobOffset();
-            active.setPosition(stackX(), levelY(stack.size()) - bob);
-            if (!stack.isEmpty()) {
-                stack.get(stack.size() - 1).setTexture(bobTime > 0f ? pieceTexture : stackTexture);
-            }
+        private void snapActiveToRest() {
+            active.setPosition(sideX(), sideY() - bobOffset());
         }
 
         private void layout() {
-            float centerX = stackX();
-            for (int i = 0; i < stack.size(); i++) {
-                boolean exposed = (pickedUp || returnAnim != null) && i == stack.size() - 1;
-                Sprite piece = stack.get(i);
-                piece.setTexture(exposed ? pieceTexture : stackTexture);
-                piece.setPosition(centerX, levelY(i) + STACK_TEXTURE_HEIGHT / 2f);
-            }
             if (active != null && !pickedUp && returnAnim == null) {
-                snapActiveToStack();
+                snapActiveToRest();
             }
         }
 
         private void setAlpha(float alpha) {
-            for (Sprite s : stack) s.setAlpha(alpha);
+            this.alpha = alpha;
             if (active != null) active.setAlpha(alpha);
         }
 
         private void drawResting() {
-            for (Sprite s : stack) spriteRenderer.draw(s);
             if (active != null && !pickedUp && returnAnim == null) spriteRenderer.draw(active);
         }
 
@@ -214,7 +185,6 @@ public class MatchScene extends BaseScene {
         }
 
         private void collectSprites(List<Sprite> out) {
-            out.addAll(stack);
             if (active != null) out.add(active);
         }
     }
@@ -263,17 +233,17 @@ public class MatchScene extends BaseScene {
     }
 
     public MatchScene(EngineContext context, Runnable returnToSelector) {
-        this(context, ThreadLocalRandom.current().nextBoolean() ? Board.Mark.X : Board.Mark.O,
-                Board.Mark.X, null, null, returnToSelector);
+        this(context, ThreadLocalRandom.current().nextBoolean() ? Board.Mark.BLACK : Board.Mark.WHITE,
+                Board.Mark.BLACK, null, null, returnToSelector);
     }
 
-    // Against the computer, which plays O on the right
+    // Against the computer, which plays white on the right
     public MatchScene(EngineContext context, AIOpponent ai) {
         this(context, ai, null);
     }
 
     public MatchScene(EngineContext context, AIOpponent ai, Runnable returnToSelector) {
-        this(context, Board.Mark.X, Board.Mark.X, ai, Board.Mark.O, returnToSelector);
+        this(context, Board.Mark.BLACK, Board.Mark.BLACK, ai, Board.Mark.WHITE, returnToSelector);
     }
 
     protected MatchScene(EngineContext context,
@@ -295,26 +265,22 @@ public class MatchScene extends BaseScene {
 
     @Override
     protected void onInit(AssetManager assets) {
-        ScoreLine = "no score yet lol";
         boardTexture = assets.loadTexture("reversi.board", "/games/reversi/textures/board.png");
         boardSprite = new Sprite(boardTexture);
         boardSprite.setScale(BOARD_SCALE);
         logo = createLogo();
         pixel = new Sprite(assets.getTexture(AssetManager.WHITE_TEXTURE));
 
-        Texture xPieceTexture = assets.loadTexture("reversi.xPiece", "/games/reversi/textures/x.png");
-        Texture xStackTexture = assets.loadTexture("reversi.xStack", "/games/reversi/textures/xStack.png");
-        Texture oPieceTexture = assets.loadTexture("reversi.oPiece", "/games/reversi/textures/o.png");
-        Texture oStackTexture = assets.loadTexture("reversi.oStack", "/games/reversi/textures/oStack.png");
+        Texture blackPieceTexture = assets.loadTexture("reversi.blackPiece", "/games/reversi/textures/black.png");
+        Texture whitePieceTexture = assets.loadTexture("reversi.whitePiece", "/games/reversi/textures/white.png");
 
-        xSide = new PieceSide(Board.Mark.X, leftMark == Board.Mark.X ? -1f : 1f, xPieceTexture, xStackTexture);
-        oSide = new PieceSide(Board.Mark.O, leftMark == Board.Mark.O ? -1f : 1f, oPieceTexture, oStackTexture);
+        blackSide = new PieceSide(Board.Mark.BLACK, leftMark == Board.Mark.BLACK ? -1f : 1f, blackPieceTexture);
+        whiteSide = new PieceSide(Board.Mark.WHITE, leftMark == Board.Mark.WHITE ? -1f : 1f, whitePieceTexture);
 
-        ghost = new Sprite(xPieceTexture);
+        ghost = new Sprite(blackPieceTexture);
+        ghost.setOrigin(0.5f, 0.5f);
         ghost.setScale(BOARD_SCALE);
         ghost.setAlpha(GHOST_ALPHA);
-
-
 
         btnAction = createButton("LEAVE GAME", BUTTON_WIDTH, this::leave);
         btnPlayAgain = createButton("PLAY AGAIN", BUTTON_WIDTH, this::playAgain);
@@ -355,9 +321,21 @@ public class MatchScene extends BaseScene {
         return isMatchOver() && canPlayAgain();
     }
 
+    private boolean isTurn(Board.Mark mark) {
+        return !isMatchOver() && !board.isGameOver() && board.getTurn() == mark;
+    }
+
+    private static String markName(Board.Mark mark) {
+        return mark == Board.Mark.BLACK ? "BLACK" : "WHITE";
+    }
+
+    protected String getScoreText() {
+        return "BLACK: " + board.getBlackScore() + " | WHITE: " + board.getWhiteScore();
+    }
+
     protected String getStatus() {
         if (ai == null) {
-            return board.getTurn() + "'S TURN";
+            return markName(board.getTurn()) + "'S TURN";
         }
         return board.getTurn() == aiMark ? "AI'S TURN" : "YOUR TURN";
     }
@@ -368,19 +346,13 @@ public class MatchScene extends BaseScene {
             return "DRAW!";
         }
         if (ai == null) {
-            return winner + " WINS!";
+            return markName(winner) + " WINS!";
         }
         return winner == aiMark ? "YOU LOSE!" : "YOU WIN!";
     }
 
     protected String getResultDetail() {
-        if (board.getWinner() == null) {
-            return "NO MOVES LEFT";
-        }
-        if (ai == null || board.getWinner() != aiMark) {
-            return "THREE IN A ROW!";
-        }
-        return "THE AI GOT THREE IN A ROW";
+        return getScoreText();
     }
 
     protected Vector4f getResultColor() {
@@ -396,8 +368,12 @@ public class MatchScene extends BaseScene {
     }
 
     protected String getPlayerName(Board.Mark mark) {
-        if (ai == null) return null;
+        if (ai == null) return markName(mark);
         return mark == aiMark ? "AI" : "YOU";
+    }
+
+    private int getScore(Board.Mark mark) {
+        return mark == Board.Mark.BLACK ? board.getBlackScore() : board.getWhiteScore();
     }
 
     protected void leave() {
@@ -415,11 +391,15 @@ public class MatchScene extends BaseScene {
 
     @Override
     protected int getPalette() {
-        return board.isDraw() ? BackgroundRenderer.PALETTE_BLUE : paletteOf(board.getTurn());
+        if (!board.isGameOver()) {
+            return paletteOf(board.getTurn());
+        }
+        Board.Mark winner = board.getWinner();
+        return winner == null ? BackgroundRenderer.PALETTE_MENU : paletteOf(winner);
     }
 
     protected static int paletteOf(Board.Mark mark) {
-        return mark == Board.Mark.X ? BackgroundRenderer.PALETTE_RED : BackgroundRenderer.PALETTE_GREEN;
+        return mark == Board.Mark.BLACK ? BackgroundRenderer.PALETTE_BLACK : BackgroundRenderer.PALETTE_WHITE;
     }
 
     private Vector2f getGridCenter(int col, int row) {
@@ -430,7 +410,7 @@ public class MatchScene extends BaseScene {
     }
 
     private PieceSide sideOf(Board.Mark mark) {
-        return mark == Board.Mark.X ? xSide : oSide;
+        return mark == Board.Mark.BLACK ? blackSide : whiteSide;
     }
 
     @Override
@@ -443,8 +423,8 @@ public class MatchScene extends BaseScene {
         }
 
         updateAI(dt);
-        updateSide(xSide, oSide, dt);
-        updateSide(oSide, xSide, dt);
+        updateSide(blackSide, whiteSide, dt);
+        updateSide(whiteSide, blackSide, dt);
         updateTap();
         updateSettling(dt);
         updateGameOver(dt);
@@ -501,7 +481,7 @@ public class MatchScene extends BaseScene {
             }
         } else {
             side.bobTime = isPlayable(side) ? side.bobTime + dt : settleBob(side.bobTime, dt);
-            side.snapActiveToStack();
+            side.snapActiveToRest();
         }
     }
 
@@ -599,21 +579,20 @@ public class MatchScene extends BaseScene {
         if (board.isGameOver()) {
             finishMatch();
         } else {
-            PieceSide next = sideOf(board.getTurn());
-            updatePalette(next.stackX(), next.levelY(next.stack.size()));
+            updatePalette();
         }
-
     }
 
     protected void finishMatch() {
         if (fadeAnim == null) {
-            //winningLine = board.getWinningLine();
             fadeAnim = new Animation(1f, FADE_ALPHA, EasingType.EXPONENTIAL_OUT, FADE_TIME);
             fadeAnim.startAnimation();
             resultAnim = new Animation(0f, 1f, EasingType.BACK_OUT, RESULT_DROP_TIME);
         }
+        blackSide.active = null;
+        whiteSide.active = null;
         layoutButtons();
-        updatePalette(boardSprite.getPosition().x, boardSprite.getPosition().y);
+        updatePalette();
     }
 
     private void updateSettling(float dt) {
@@ -637,33 +616,8 @@ public class MatchScene extends BaseScene {
         resultAnim.update(dt);
         fadeAnim.update(dt);
         float alpha = fadeAnim.getValue();
-        xSide.setAlpha(alpha);
-        oSide.setAlpha(alpha);
-        if (winningLine == null) return;
-
-        for (int c = 0; c < Board.SIZE; c++) {
-            for (int r = 0; r < Board.SIZE; r++) {
-                if (boardPieces[c][r] != null && !isWinningCell(c, r)) boardPieces[c][r].setAlpha(alpha);
-            }
-        }
-
-        winTime += dt;
-        if (winTime < WIN_DELAY) return;
-
-        for (int i = 0; i < winningLine.length; i++) {
-            float t = (winTime - WIN_DELAY - i * WIN_HOP_GAP) % WIN_REPEAT_TIME;
-            float hop = t > 0f && t < WIN_HOP_TIME ? (float) Math.sin(Math.PI * t / WIN_HOP_TIME) : 0f;
-            int[] cell = winningLine[i];
-            Vector2f center = getGridCenter(cell[0], cell[1]);
-            boardPieces[cell[0]][cell[1]].setPosition(center.x, Math.round(center.y - hop * WIN_HOP_HEIGHT));
-        }
-    }
-
-    private boolean isWinningCell(int col, int row) {
-        for (int[] cell : winningLine) {
-            if (cell[0] == col && cell[1] == row) return true;
-        }
-        return false;
+        blackSide.setAlpha(alpha);
+        whiteSide.setAlpha(alpha);
     }
 
     private void spawnConfetti() {
@@ -679,8 +633,8 @@ public class MatchScene extends BaseScene {
             Vector4f color = switch (i % 4) {
                 case 0 -> main;
                 case 1 -> WHITE;
-                case 2 -> X_COLOR;
-                default -> O_COLOR;
+                case 2 -> SKY_COLOR;
+                default -> BLUE_COLOR;
             };
             piece.color.set(color);
             piece.flipTime = random.nextFloat(0.08f, 0.2f);
@@ -715,8 +669,10 @@ public class MatchScene extends BaseScene {
             spriteRenderer.draw(logo);
         }
         spriteRenderer.draw(boardSprite);
-        xSide.drawResting();
-        oSide.drawResting();
+        drawPieceHolder(blackSide);
+        drawPieceHolder(whiteSide);
+        blackSide.drawResting();
+        whiteSide.drawResting();
         for (int c = 0; c < Board.SIZE; c++) {
             for (int r = 0; r < Board.SIZE; r++) {
                 Sprite piece = boardPieces[c][r];
@@ -727,8 +683,8 @@ public class MatchScene extends BaseScene {
         renderConfetti();
 
         renderStatus();
-        drawPlayerName(xSide);
-        drawPlayerName(oSide);
+        drawSideInfo(blackSide);
+        drawSideInfo(whiteSide);
 
         btnAction.render(spriteRenderer, textRenderer);
         if (showsPlayAgain()) {
@@ -738,17 +694,58 @@ public class MatchScene extends BaseScene {
         for (PieceMove move : settling) {
             spriteRenderer.draw(move.piece);
         }
-        xSide.drawMoving();
-        oSide.drawMoving();
+        blackSide.drawMoving();
+        whiteSide.drawMoving();
+    }
+
+    private void drawPieceHolder(PieceSide side) {
+        float x = side.sideX() + getContentOffset();
+        float y = side.sideY();
+        drawHolderRect(x, y, HOLDER_SIZE, DARK_TEXT_COLOR, side.alpha);
+        drawHolderRect(x, y, HOLDER_SIZE - 2f * BOARD_SCALE, WHITE, side.alpha);
+        drawHolderRect(x, y, HOLDER_SIZE - 4f * BOARD_SCALE, SKY_COLOR, side.alpha);
+        drawHolderRect(x, y, HOLDER_SIZE - 6f * BOARD_SCALE, BLUE_COLOR, side.alpha);
+        pixel.setAlpha(1f);
+    }
+
+    private void drawHolderRect(float x, float y, float size, Vector4f color, float alpha) {
+        pixel.setOrigin(0.5f, 0.5f);
+        pixel.setPosition(x, y);
+        pixel.setScale(size, size);
+        pixel.setTint(color.x, color.y, color.z, 1f);
+        pixel.setAlpha(alpha);
+        spriteRenderer.draw(pixel);
     }
 
     private void renderGhost() {
-        if (ghostCell < 0) return;
+        Board.Mark turn = board.getTurn();
+        if (turn == null || isMatchOver() || board.isGameOver() || !canMove(turn) || !isHuman(turn)) {
+            return;
+        }
 
-        PieceSide side = sideOf(board.getTurn());
+        PieceSide side = sideOf(turn);
+        if (side.active == null) {
+            return;
+        }
+
+        System.out.println("renderGhost running for turn=" + turn);
+
         ghost.setTexture(side.pieceTexture);
-        ghost.setPosition(getGridCenter(ghostCell % Board.SIZE, ghostCell / Board.SIZE));
-        spriteRenderer.draw(ghost);
+        ghost.setOrigin(0.5f, 0.5f);
+        ghost.setScale(BOARD_SCALE);
+        ghost.setTint(1f, 1f, 1f, 1f);
+        ghost.setAlpha(GHOST_ALPHA);
+
+        for (int c = 0; c < Board.SIZE; c++) {
+            for (int r = 0; r < Board.SIZE; r++) {
+                if (board.canPlace(c, r)) {
+                    ghost.setPosition(getGridCenter(c, r));
+                    spriteRenderer.draw(ghost);
+                }
+            }
+        }
+
+        ghost.setAlpha(1f);
     }
 
     private void renderConfetti() {
@@ -773,10 +770,7 @@ public class MatchScene extends BaseScene {
                 }
             }
         }
-        ScoreLine = "X: " + board.getXscore() + " | O: " + board.getOscore();
     }
-
-
 
     private void renderStatus() {
         if (fadeAnim != null) {
@@ -784,7 +778,6 @@ public class MatchScene extends BaseScene {
 
             float drop = Math.round((1f - resultAnim.getValue()) * RESULT_DROP);
             drawCenteredText(gameFont, fitText(gameFont, getResultTitle(), getMaxTextWidth()), statusY - drop, getResultColor());
-
 
             String detail = fitText(smallFont, getResultDetail(), getMaxTextWidth());
             drawCenteredText(smallFont, detail, statusY + gameFont.getCapHeight() + LINE_GAP - drop, WHITE);
@@ -794,19 +787,17 @@ public class MatchScene extends BaseScene {
         String status = getStatus();
         Font statusFont = gameFont.getTextWidth(status) <= getMaxTextWidth() ? gameFont : smallFont;
         float y = statusY + (statusHeight - statusFont.getCapHeight()) / 2f;
-
-        float scoreY = statusY + statusFont.getCapHeight() * 2 + LINE_GAP;
-        drawCenteredText(smallFont, fitText(smallFont, ScoreLine, getMaxTextWidth()), scoreY, WHITE);
-
         drawCenteredText(statusFont, fitText(statusFont, status, getMaxTextWidth()), y, WHITE);
     }
 
-    private void drawPlayerName(PieceSide side) {
+    private void drawSideInfo(PieceSide side) {
         String name = getPlayerName(side.mark);
-        if (name == null) return;
-
-        drawText(smallFont, fitText(smallFont, name, getNameSpace()), side.nameX, nameY, WHITE);
-
+        if (name != null) {
+            drawText(smallFont, fitText(smallFont, name, getNameSpace()), side.nameX, nameY,
+                    isTurn(side.mark) ? HOVER_COLOR : WHITE);
+        }
+        String count = String.valueOf(getScore(side.mark));
+        drawText(smallFont, count, side.countX, countY, DIM_WHITE);
     }
 
     private float getNameSpace() {
@@ -840,10 +831,10 @@ public class MatchScene extends BaseScene {
             }
         }
 
-        xSide.returnAnim = null;
-        oSide.returnAnim = null;
-        xSide.layout();
-        oSide.layout();
+        blackSide.returnAnim = null;
+        whiteSide.returnAnim = null;
+        blackSide.layout();
+        whiteSide.layout();
 
         layoutNames();
         layoutButtons();
@@ -854,25 +845,31 @@ public class MatchScene extends BaseScene {
         float boardRight = boardLeft + boardTexture.getWidth() * BOARD_SCALE;
         float boardBottom = boardTopLeft.y + boardTexture.getHeight() * BOARD_SCALE;
         namesBelowBoard = false;
-        for (PieceSide side : List.of(xSide, oSide)) {
+        for (PieceSide side : List.of(blackSide, whiteSide)) {
             String name = getPlayerName(side.mark);
             if (name != null && smallFont.getTextWidth(name) > boardLeft - 2 * UI_SPACING) {
                 namesBelowBoard = true;
             }
         }
 
+        float pieceHalfH = Math.max(HOLDER_SIZE / 2f, blackSide.pieceTexture.getHeight() * BOARD_SCALE / 2f);
         nameY = namesBelowBoard
                 ? boardBottom + UI_SPACING
-                : Math.round(currentHeight / 2f) + STACK_BASE_OFFSET_Y + STACK_TEXTURE_HEIGHT / 2f + UI_SPACING;
+                : Math.round(currentHeight / 2f) + pieceHalfH + UI_SPACING;
+        countY = nameY + smallFont.getCapHeight() + LINE_GAP;
         float leftLimit = namesBelowBoard ? currentWidth / 2f : boardLeft;
         float rightLimit = namesBelowBoard ? currentWidth / 2f : boardRight;
 
-        for (PieceSide side : List.of(xSide, oSide)) {
+        for (PieceSide side : List.of(blackSide, whiteSide)) {
             String name = getPlayerName(side.mark);
             float width = name == null ? 0f : smallFont.getTextWidth(fitText(smallFont, name, getNameSpace()));
             float min = side.direction < 0 ? UI_SPACING : rightLimit + UI_SPACING / 2f;
             float max = side.direction < 0 ? leftLimit - UI_SPACING / 2f - width : currentWidth - UI_SPACING - width;
-            side.nameX = Math.round(Math.max(min, Math.min(max, side.stackX() - width / 2f)));
+            side.nameX = Math.round(Math.max(min, Math.min(max, side.sideX() - width / 2f)));
+
+            float countWidth = smallFont.getTextWidth(String.valueOf(getScore(side.mark)));
+            float countMax = side.direction < 0 ? leftLimit - UI_SPACING / 2f - countWidth : currentWidth - UI_SPACING - countWidth;
+            side.countX = Math.round(Math.max(min, Math.min(countMax, side.sideX() - countWidth / 2f)));
         }
     }
 
@@ -881,8 +878,8 @@ public class MatchScene extends BaseScene {
         List<Sprite> sprites = new ArrayList<>();
         sprites.add(boardSprite);
         if (logoVisible) sprites.add(logo);
-        xSide.collectSprites(sprites);
-        oSide.collectSprites(sprites);
+        blackSide.collectSprites(sprites);
+        whiteSide.collectSprites(sprites);
         for (int c = 0; c < Board.SIZE; c++) {
             for (int r = 0; r < Board.SIZE; r++) {
                 if (boardPieces[c][r] != null) sprites.add(boardPieces[c][r]);
@@ -898,15 +895,17 @@ public class MatchScene extends BaseScene {
 
     private void layoutButtons() {
         float boardBottom = boardTopLeft.y + boardTexture.getHeight() * BOARD_SCALE;
-        float top = namesBelowBoard ? nameY + smallFont.getCapHeight() : boardBottom;
+        float top = namesBelowBoard ? countY + smallFont.getCapHeight() : boardBottom;
         float y = Math.round(top + (currentHeight - top - BUTTON_HEIGHT) / 2f);
         float centerX = Math.round(currentWidth / 2f);
 
         if (showsPlayAgain()) {
-            btnPlayAgain.setPosition(centerX - UI_SPACING / 2f - BUTTON_WIDTH, y);
-            btnAction.setPosition(centerX + UI_SPACING / 2f, y);
+            float gap = UI_SPACING;
+            float totalWidth = BUTTON_WIDTH * 2f + gap;
+            btnPlayAgain.setPosition(Math.round(centerX - totalWidth / 2f), y);
+            btnAction.setPosition(Math.round(centerX - totalWidth / 2f + BUTTON_WIDTH + gap), y);
         } else {
-            btnAction.setPosition(centerX - BUTTON_WIDTH / 2f, y);
+            btnAction.setPosition(Math.round(centerX - BUTTON_WIDTH / 2f), y);
         }
     }
 }

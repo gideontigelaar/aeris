@@ -340,6 +340,10 @@ public class MatchScene extends BaseScene {
         return isMatchOver() && canPlayAgain();
     }
 
+    private boolean isTurn(Board.Mark mark) {
+        return !isMatchOver() && !board.isGameOver() && board.getTurn() == mark;
+    }
+
     protected String getStatus() {
         if (ai == null) {
             return board.getTurn() + "'S TURN";
@@ -769,7 +773,8 @@ public class MatchScene extends BaseScene {
         String name = getPlayerName(side.mark);
         if (name == null) return;
 
-        drawText(smallFont, fitText(smallFont, name, getNameSpace()), side.nameX, nameY, WHITE);
+        drawText(smallFont, fitText(smallFont, name, getNameSpace()), side.nameX, nameY,
+                isTurn(side.mark) ? HOVER_COLOR : WHITE);
     }
 
     private float getNameSpace() {

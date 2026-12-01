@@ -34,7 +34,7 @@ public class OnlineMatchScene extends MatchScene {
 
     private OnlineMatchScene(EngineContext context, OnlineSession session,
                              String opponent, Board.Mark playerMark, AIOpponent ai, Runnable returnToSelector) {
-        super(context, Board.Mark.X, playerMark, ai, playerMark, returnToSelector);
+        super(context, Board.Mark.BLACK, playerMark, ai, playerMark, returnToSelector);
         this.session = session;
         this.returnToSelector = returnToSelector;
         this.opponentName = OnlineSession.displayName(opponent);
@@ -43,7 +43,7 @@ public class OnlineMatchScene extends MatchScene {
     }
 
     static OnlineMatchScene create(EngineContext context, OnlineSession session, ServerMessage match, Runnable returnToSelector) {
-        Board.Mark playerMark = session.isMe(match.get("PLAYERTOMOVE")) ? Board.Mark.X : Board.Mark.O;
+        Board.Mark playerMark = session.isMe(match.get("PLAYERTOMOVE")) ? Board.Mark.BLACK : Board.Mark.WHITE;
         AIOpponent ai = session.getMode() == OnlineSession.Mode.AI_VS_AI
                 ? new AIOpponent(AIOpponent.Difficulty.UNBEATABLE) : null;
         return new OnlineMatchScene(context, session, match.get("OPPONENT"), playerMark, ai, returnToSelector);
@@ -121,6 +121,7 @@ public class OnlineMatchScene extends MatchScene {
         session.move(row * Board.SIZE + col);
     }
 
+    // MatchScene.renderGhost() calls canMove(turn) so ghost tiles only appear when it's your active turn
     @Override
     protected boolean canMove(Board.Mark mark) {
         return mark == playerMark && yourTurn;
@@ -147,12 +148,12 @@ public class OnlineMatchScene extends MatchScene {
             winner = playerMark.opponent();
         }
         result = won ? "YOU WIN!" : lost ? "YOU LOSE!" : "DRAW!";
-        resultDetail = resultDetail(message.get("COMMENT"), won, lost);
+        resultDetail = resultDetail(message.get("COMMENT"), won);
         btnAction.setText("LEAVE GAME");
         finishMatch();
     }
 
-    private String resultDetail(String comment, boolean won, boolean lost) {
+    private String resultDetail(String comment, boolean won) {
         String reason = comment.toLowerCase(Locale.ROOT);
         if (reason.startsWith(FORFEITED)) {
             return won ? opponentName + " FORFEITED" : "YOU FORFEITED";
@@ -169,10 +170,7 @@ public class OnlineMatchScene extends MatchScene {
         if (!comment.isBlank()) {
             return comment.toUpperCase(Locale.ROOT);
         }
-        if (won || lost) {
-            return won ? "THREE IN A ROW!" : opponentName + " GOT THREE IN A ROW";
-        }
-        return "NO MOVES LEFT";
+        return getScoreText();
     }
 
     private Board.Mark getWinner() {
@@ -207,13 +205,7 @@ public class OnlineMatchScene extends MatchScene {
 
     @Override
     protected String getResultDetail() {
-        if (resultDetail != null) {
-            return resultDetail;
-        }
-        if (getWinner() == null) {
-            return "NO MOVES LEFT";
-        }
-        return getWinner() == playerMark ? "THREE IN A ROW!" : opponentName + " GOT THREE IN A ROW";
+        return resultDetail != null ? resultDetail : super.getResultDetail();
     }
 
     @Override
@@ -242,7 +234,7 @@ public class OnlineMatchScene extends MatchScene {
         if (!matchEnded) {
             return super.getPalette();
         }
-        return winner == null ? BackgroundRenderer.PALETTE_BLUE : paletteOf(winner);
+        return winner == null ? BackgroundRenderer.PALETTE_MENU : paletteOf(winner);
     }
 
     @Override

@@ -25,11 +25,11 @@ public abstract class BaseScene implements Scene {
     protected static final float BUTTON_WIDTH = 300f;
     protected static final float SMALL_BUTTON_WIDTH = 200f;
     protected static final float BUTTON_HEIGHT = 68f;
-    protected static final Vector4f WHITE = new Vector4f(1, 1, 1, 1);
-    protected static final Vector4f DIM_WHITE = new Vector4f(1, 1, 1, 0.7f);
-    protected static final Vector4f ERROR_COLOR = new Vector4f(1, 0, 0, 1);
-    protected static final Vector4f HIGHLIGHT_COLOR = new Vector4f(1, 1, 0, 1);
-    protected static final Vector4f HOVER_COLOR = new Vector4f(0.8f, 0.8f, 0, 1);
+    protected static final Vector4f WHITE = new Vector4f(0.980f, 0.992f, 1f, 1f);
+    protected static final Vector4f DIM_WHITE = new Vector4f(0.980f, 0.992f, 1f, 0.7f);
+    protected static final Vector4f ERROR_COLOR = new Vector4f(0.839f, 0.141f, 0.067f, 1f);
+    protected static final Vector4f HIGHLIGHT_COLOR = new Vector4f(1f, 0.820f, 0f, 1f);
+    protected static final Vector4f HOVER_COLOR = new Vector4f(1f, 0.820f, 0f, 1f);
     protected static final Vector4f DARK_TEXT_COLOR = new Vector4f(0f, 0.157f, 0.349f, 1f);
 
     private static final NineSlice BUTTON_SLICE = new NineSlice(5, 6, 5, 5);
@@ -113,9 +113,9 @@ public abstract class BaseScene implements Scene {
         gameFont = assets.loadFont("reversi.gameFont", "/games/reversi/fonts/3x5-Microfont-Mono.ttf", 48f);
         smallFont = assets.loadFont("reversi.smallFont", "/games/reversi/fonts/3x5-Microfont-Mono.ttf", 24f);
 
-        buttonTexture = assets.loadTexture("reversi.btnTexture", "/games/reversi/textures/button.png");
-        buttonPressedTexture = assets.loadTexture("reversi.btnPressedTexture", "/games/reversi/textures/buttonPressed.png");
-        logoTexture = assets.loadTexture("reversi.tripleTlogo", "/games/reversi/textures/tripleTlogo.png");
+        buttonTexture = assets.loadTexture("btnTexture", "/games/reversi/textures/button.png");
+        buttonPressedTexture = assets.loadTexture("btnPressedTexture", "/games/reversi/textures/buttonPressed.png");
+        logoTexture = assets.loadTexture("reversiLogo", "/games/reversi/textures/reversiLogo.png");
 
         mousePointTexture = assets.loadTexture("reversi.mousePoint", "/games/reversi/textures/cursorPoint.png");
         mouseGrabTexture = assets.loadTexture("reversi.mouseGrab", "/games/reversi/textures/cursorGrab.png");
@@ -131,7 +131,7 @@ public abstract class BaseScene implements Scene {
         contentSlide.startAnimation();
 
         onInit(assets);
-        updatePalette(currentWidth / 2f, currentHeight / 2f);
+        updatePalette();
     }
 
     @Override
@@ -260,13 +260,11 @@ public abstract class BaseScene implements Scene {
     }
 
     protected int getPalette() {
-        return BackgroundRenderer.PALETTE_BLUE;
+        return BackgroundRenderer.PALETTE_MENU;
     }
 
-    protected void updatePalette(float x, float y) {
-        if (background.getPalette() != getPalette()) {
-            background.setPalette(x, y, getPalette());
-        }
+    protected void updatePalette() {
+        background.setPalette(getPalette());
     }
 
     protected void transitionTo(BaseScene scene) {
@@ -338,7 +336,7 @@ public abstract class BaseScene implements Scene {
 
         introBuilt = true;
         for (Slide slide : intros) {
-            slide.anim.update(introTime);   // keeps progress if the window is resized mid-intro
+            slide.anim.update(introTime);
         }
         applyIntro();
     }
@@ -393,7 +391,7 @@ public abstract class BaseScene implements Scene {
         }
 
         if (previousTime < PALETTE_SWITCH_TIME && transitionTime >= PALETTE_SWITCH_TIME) {
-            background.setPalette(0, 0, nextScene.getPalette());
+            background.setPalette(nextScene.getPalette());
         }
 
         if (transitionTime >= TRANSITION_TIME) {
