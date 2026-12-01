@@ -24,7 +24,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class MatchScene extends BaseScene {
     protected static final Vector4f WIN_COLOR = HIGHLIGHT_COLOR;
-    protected static final Vector4f LOSE_COLOR = new Vector4f(0.839f, 0.141f, 0.067f, 1f);
+    protected static final Vector4f LOSE_COLOR = new Vector4f(1f, 0.25f, 0.25f, 1f);
+    protected final Runnable returnToSelector;
 
     private static final Vector4f SKY_COLOR = new Vector4f(0.408f, 0.682f, 0.831f, 1f);
     private static final Vector4f BLUE_COLOR = new Vector4f(0.137f, 0.286f, 0.459f, 1f);
@@ -228,35 +229,50 @@ public class MatchScene extends BaseScene {
     }
 
     public MatchScene(EngineContext context) {
+        this(context, (Runnable) null);
+    }
+
+    public MatchScene(EngineContext context, Runnable returnToSelector) {
         this(context, ThreadLocalRandom.current().nextBoolean() ? Board.Mark.BLACK : Board.Mark.WHITE,
-                Board.Mark.BLACK, null, null);
+                Board.Mark.BLACK, null, null, returnToSelector);
     }
 
     // Against the computer, which plays white on the right
     public MatchScene(EngineContext context, AIOpponent ai) {
-        this(context, Board.Mark.BLACK, Board.Mark.BLACK, ai, Board.Mark.WHITE);
+        this(context, ai, null);
+    }
+
+    public MatchScene(EngineContext context, AIOpponent ai, Runnable returnToSelector) {
+        this(context, Board.Mark.BLACK, Board.Mark.BLACK, ai, Board.Mark.WHITE, returnToSelector);
     }
 
     protected MatchScene(EngineContext context,
                          Board.Mark firstTurn, Board.Mark leftMark, AIOpponent ai, Board.Mark aiMark) {
+        this(context, firstTurn, leftMark, ai, aiMark, null);
+    }
+
+    protected MatchScene(EngineContext context,
+                         Board.Mark firstTurn, Board.Mark leftMark, AIOpponent ai, Board.Mark aiMark,
+                         Runnable returnToSelector) {
         super(context);
         this.board = new Board(firstTurn);
         this.firstTurn = firstTurn;
         this.leftMark = leftMark;
         this.ai = ai;
         this.aiMark = aiMark;
+        this.returnToSelector = returnToSelector;
     }
 
     @Override
     protected void onInit(AssetManager assets) {
-        boardTexture = assets.loadTexture("board", "/games/reversi/textures/board.png");
+        boardTexture = assets.loadTexture("reversi.board", "/games/reversi/textures/board.png");
         boardSprite = new Sprite(boardTexture);
         boardSprite.setScale(BOARD_SCALE);
         logo = createLogo();
         pixel = new Sprite(assets.getTexture(AssetManager.WHITE_TEXTURE));
 
-        Texture blackPieceTexture = assets.loadTexture("blackPiece", "/games/reversi/textures/black.png");
-        Texture whitePieceTexture = assets.loadTexture("whitePiece", "/games/reversi/textures/white.png");
+        Texture blackPieceTexture = assets.loadTexture("reversi.blackPiece", "/games/reversi/textures/black.png");
+        Texture whitePieceTexture = assets.loadTexture("reversi.whitePiece", "/games/reversi/textures/white.png");
 
         blackSide = new PieceSide(Board.Mark.BLACK, leftMark == Board.Mark.BLACK ? -1f : 1f, blackPieceTexture);
         whiteSide = new PieceSide(Board.Mark.WHITE, leftMark == Board.Mark.WHITE ? -1f : 1f, whitePieceTexture);
@@ -361,12 +377,12 @@ public class MatchScene extends BaseScene {
     }
 
     protected void leave() {
-        leaveTo(new OfflineMenuScene(context));
+        leaveTo(new OfflineMenuScene(context, returnToSelector));
     }
 
     // Take turns starting
     protected void playAgain() {
-        leaveTo(new MatchScene(context, firstTurn.opponent(), leftMark, ai, aiMark));
+        leaveTo(new MatchScene(context, firstTurn.opponent(), leftMark, ai, aiMark, returnToSelector));
     }
 
     protected void leaveTo(BaseScene scene) {
