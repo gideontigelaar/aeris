@@ -22,11 +22,11 @@ void main()
 {
     vec2 fragCoord = vec2(vUV.x * iResolution.x, vUV.y * iResolution.y);
     float blockPx = 4.0;
-    float cellSize = 20.0;
-    float discR = 8.0;
-    float rimWidth = 1.0;
+    float cellSize = 30.0;
+    float discR = 12.0;
+    float rimWidth = 1.5;
     float rippleSpeed = 0.5;
-    float ringGap = 0.15;
+    float ringGap = 0.2;
 
     float waveSpeed = 1400.0;
     float flipDuration = 0.3;

@@ -10,68 +10,54 @@ uniform int palette;
 uniform int previousPalette;
 uniform float startTime;
 
-const float PI = 3.14159265;
-
 const vec3 PALETTES[9] = vec3[9](
-    vec3(0.086, 0.090, 0.102), vec3(0, 0.157, 0.349), vec3(0.408, 0.682, 0.831),
-    vec3(0.137, 0.286, 0.459), vec3(0.408, 0.682, 0.831), vec3(0.980, 0.992, 1),
-    vec3(0, 0.157, 0.349), vec3(0.137, 0.286, 0.459), vec3(0.408, 0.682, 0.831)
+    vec3(0.263, 0, 0.404), vec3(0.58, 0.129, 0.416), vec3(1, 0.149, 0.455),
+    vec3(0.498, 0.024, 0.133), vec3(0.839, 0.141, 0.067), vec3(1, 0.518, 0.149),
+    vec3(0, 0.157, 0.349), vec3(0, 0.471, 0.6), vec3(0.063, 0.824, 0.459)
 );
 
 void main()
 {
     vec2 fragCoord = vec2(vUV.x * iResolution.x, vUV.y * iResolution.y);
     float blockPx = 4.0;
-    float cellSize = 20.0;
-    float discR = 8.0;
-    float rimWidth = 1.0;
-    float rippleSpeed = 0.5;
-    float ringGap = 0.15;
+    float tileSize = 24.0;
+    float scrollX = 8.0;
+    float scrollY = 5.0;
 
-    float waveSpeed = 1400.0;
-    float flipDuration = 0.3;
-
-    vec2 center = iResolution * 0.5;
-    float t = iTime - startTime;
-    float duration = length(iResolution) * 0.5 / waveSpeed + flipDuration;
-    bool switching = palette != previousPalette && t < duration;
-
-    vec2 cell = floor(fragCoord / blockPx);
+    vec2 b = floor(fragCoord / blockPx);
+    vec2 cell = b + floor(vec2(iTime * scrollX, iTime * scrollY));
 
     vec2 snapped = (floor(fragCoord / (blockPx * 2.0)) + 0.5) * (blockPx * 2.0);
+    float sweep = (snapped.x + snapped.y) / (iResolution.x + iResolution.y);
+    float t = clamp((iTime - startTime) * 2.5, 0.0, 1.0);
+    int currentPalette = sweep < t ? palette : previousPalette;
 
-    vec2 group = floor(cell / cellSize);
-    vec2 local = mod(cell, cellSize);
-    vec2 p = local + 0.5 - cellSize * 0.5;
+    vec2 group = floor(cell / tileSize);
+    vec2 local = mod(cell, tileSize);
+    vec2 p = local + 0.5 - tileSize * 0.5;
 
-    vec2 discCenter = (group + 0.5) * cellSize * blockPx;
-    float discDist = distance(discCenter, center);
+    float wave = sin((group.x - group.y) * 0.6 + iRippleTime * 1.5);
+    float pulse = floor(wave * 1.5 + 0.5);
 
-    float phase = iRippleTime * rippleSpeed - discDist / (cellSize * blockPx) * ringGap;
-    float n = floor(phase);
-    float f = fract(phase);
+    bool isSquare = mod(group.x + group.y, 2.0) == 0.0;
+    int shade = 0;
 
-    float flipT = floor(clamp(f * 2.5, 0.0, 1.0) * 6.0) / 6.0;
-    float c = cos(flipT * PI);
-
-    float switchT = floor(clamp((t - discDist / waveSpeed) / flipDuration, 0.0, 1.0) * 8.0) / 8.0;
-    float sx = max(abs(c * (switching ? cos(switchT * PI) : 1.0)), 0.15);
-
-    bool lightSide = mod(n + (c < 0.0 ? 1.0 : 0.0) + group.x + group.y, 2.0) > 0.5;
-
-    float d = length(vec2(p.x / sx, p.y));
-
-    int shade = 1;
-    if (d < discR)
+    if (isSquare)
     {
-        bool rim = d >= discR - rimWidth;
-        if (lightSide) shade = rim ? 0 : 2;
-        else           shade = rim ? 2 : 0;
+        float d = max(abs(p.x), abs(p.y));
+        if (d < 8.0)
+        {
+            shade = d < 5.0 + pulse ? 2 : 1;
+        }
     }
-
-    int discPalette = switchT >= 0.5 ? palette : previousPalette;
-    int bgPalette = distance(snapped, center) < (t - flipDuration * 0.5) * waveSpeed ? palette : previousPalette;
-    int currentPalette = shade == 1 ? bgPalette : discPalette;
+    else
+    {
+        float d = length(p);
+        if (d < 8.5)
+        {
+            shade = d < 5.5 + pulse ? 2 : 1;
+        }
+    }
 
     fragColor = vec4(PALETTES[currentPalette * 3 + shade], 1.0);
 }
